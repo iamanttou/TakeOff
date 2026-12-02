@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ブロック崩し</title>
+<style>
+  :root { --bg:#16181d; --fg:#e8e6e1; --accent:#e0a458; color-scheme: dark; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--fg); font-family:system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; touch-action:none; }
+  #hud { width:min(480px, 96vw); display:flex; justify-content:space-between; font-size:14px; }
+  canvas { width:min(480px, 96vw); max-height:84vh; aspect-ratio:480/720; background:#0e1014; border-radius:6px; }
+  button { font:inherit; padding:8px 20px; border:0; border-radius:4px; background:var(--accent); color:#16181d; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="hud"><span id="stage"></span><span id="lives"></span></div>
+<canvas id="c" width="480" height="720"></canvas>
+<script>
+// ===== 設定: 画像はGitHubのimagesフォルダに置く =====
+// cover = ブロックに貼る画像 / base = 壊すと見えてくる画像
+// 2枚は同じ構図・同じサイズ(横480×縦400が目安)
+const STAGES = [
+  { cover: "images/stage1_cover.png", base: "images/stage1_base.png" },
+];
+const PICK_EVERY = 20; // 何秒ごとに強化を選べるか(ボールを動かしている時間だけ数えます)
+// 画像が見つからない間は仮の画像で動作します
+// =====================================================
+
+const W = 480, H = 720;
+const AREA = { x: 0, y: 50, w: 480, h: 400 };
+const COLS = 12, ROWS = 10, BW = AREA.w / COLS, BH = AREA.h / ROWS;
+const c = document.getElementById("c"), g = c.getContext("2d");
+const elStage = document.getElementById("stage"), elLives = document.getElementById("lives");
+
+const POOL = [
+  { id: "wide",  n: "ワイドパドル", d: "パドルが長くなる", max: 5 },
+  { id: "multi", n: "マルチボール", d: "ボールが1個増える", max: 4 },
+  { id: "pierce",n: "貫通",         d: "パドルで返すたび、次の2ブロックを貫通", max: 4 },
+  { id: "boom",  n: "爆発",         d: "ブロックを壊すと、一定確率で上下左右も壊れる", max: 4 },
+  { id: "big",   n: "ビッグボール", d: "ボールが大きくなる", max: 3 },
+  { id: "heal",  n: "残機+1",       d: "残機が1つ増える", max: 99 },
+];
+
+let lives, score, combo, ups, blocks, left, tsec = 0, choices, balls, held;
+let img = null, cover = null, shake = 0;
+const paddle = { x: W / 2 - 45, w: 90, h: 12, y: 670 };
+let state = "title"; // title | play | pick | over | end
+const keys = {};
+
+function placeholder(kind) {
+  const o = document.createElement("canvas"); o.width = AREA.w; o.height = AREA.h;
+  const p = o.getContext("2d"), h = kind === "cover" ? 20 : 200;
+  const gr = p.createLinearGradient(0, 0, AREA.w, AREA.h);
+  gr.addColorStop(0, `hsl(${h},60%,45%)`); gr.addColorStop(1, `hsl(${h + 60},70%,25%)`);
+  p.fillStyle = gr; p.fillRect(0, 0, AREA.w, AREA.h);
+  p.fillStyle = "rgba(255,255,255,.85)"; p.font = "bold 36px sans-serif"; p.textAlign = "center";
+  p.fillText(kind === "cover" ? "COVER" : "BASE", AREA.w / 2, AREA.h / 2 + 12);
+  return o;
+}
+function loadImg(src, kind) {
+  return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(placeholder(kind)); im.src = src; });
+}
+
+async function newRun() {
+  const s = STAGES[0];
+  [img, cover] = await Promise.all([loadImg(s.base, "base"), loadImg(s.cover, "cover")]);
+  lives = 3; score = 0; combo = 0; tsec = 0;
+  ups = { wide: 0, multi: 0, pierce: 0, boom: 0, big: 0 };
+  paddle.w = 90;
+  blocks = []; left = COLS * ROWS;
+  for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++)
+    blocks.push({ x: AREA.x + q * BW, y: AREA.y + r * BH, q, r, alive: true });
+  resetBalls(); state = "play"; hud();
+}
+
+function resetBalls() {
+  held = true; balls = [];
+  for (let i = 0; i <= ups.multi; i++) balls.push({ x: 0, y: 0, vx: 0, vy: 0, r: 7 + 2 * ups.big, pierce: 0, off: (i - ups.multi / 2) * 16 });
+}
+function launch() {
+  if (!held) return; held = false;
+  balls.forEach((b, i) => { const a = -Math.PI / 2 + (Math.random() - 0.5) * 0.8; b.vx = Math.cos(a) * 5.5; b.vy = Math.sin(a) * 5.5; });
+}
+function hud() { elStage.textContent = "スコア " + score; elLives.textContent = "残機 " + "●".repeat(Math.max(lives, 0)); }
+
+function breakBlock(b, chain) {
+  if (!b.alive) return;
+  b.alive = false; left--; combo++; score += combo;
+  if (chain && Math.random() < 0.12 * ups.boom) {
+    shake = 8;
+    for (const [dq, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const n = blocks[(b.r + dr) * COLS + (b.q + dq)];
+      if (n && n.q === b.q + dq && n.alive) breakBlock(n, false);
+    }
+  }
+}
+
+function update() {
+  if (state !== "play") return;
+  if (keys.ArrowLeft) paddle.x -= 8;
+  if (keys.ArrowRight) paddle.x += 8;
+  paddle.x = Math.max(0, Math.min(W - paddle.w, paddle.x));
+  if (shake > 0) shake *= 0.85;
+  if (held) { balls.forEach(b => { b.x = paddle.x + paddle.w / 2 + b.off; b.y = paddle.y - b.r; }); return; }
+
+  for (const b of balls) {
+    b.x += b.vx; b.y += b.vy;
+    if (b.x < b.r) { b.x = b.r; b.vx *= -1; }
+    if (b.x > W - b.r) { b.x = W - b.r; b.vx *= -1; }
+    if (b.y < b.r) { b.y = b.r; b.vy *= -1; }
+
+    if (b.vy > 0 && b.y + b.r >= paddle.y && b.y - b.r <= paddle.y + paddle.h && b.x >= paddle.x - b.r && b.x <= paddle.x + paddle.w + b.r) {
+      const t = (b.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+      const sp = Math.min(Math.hypot(b.vx, b.vy) * 1.01, 10), a = -Math.PI / 2 + t * 1.0;
+      b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.y = paddle.y - b.r;
+      b.pierce = ups.pierce * 2; combo = 0;
+    }
+    for (const k of blocks) {
+      if (!k.alive) continue;
+      if (b.x + b.r > k.x && b.x - b.r < k.x + BW && b.y + b.r > k.y && b.y - b.r < k.y + BH) {
+        breakBlock(k, true);
+        if (b.pierce > 0) b.pierce--;
+        else {
+          const ox = Math.min(b.x + b.r - k.x, k.x + BW - (b.x - b.r)), oy = Math.min(b.y + b.r - k.y, k.y + BH - (b.y - b.r));
+          if (ox < oy) b.vx *= -1; else b.vy *= -1;
+        }
+        break;
+      }
+    }
+  }
+  balls = balls.filter(b => b.y < H + 20);
+  hud();
+  if (left === 0) { state = "end"; return; }
+  if (balls.length === 0) { lives--; combo = 0; hud(); if (lives <= 0) state = "over"; else resetBalls(); return; }
+  if (tsec >= PICK_EVERY) { tsec = 0; openPick(); }
+}
+
+function openPick() {
+  const avail = POOL.filter(u => u.id === "heal" || ups[u.id] < u.max);
+  choices = avail.sort(() => Math.random() - 0.5).slice(0, 3);
+  state = "pick";
+}
+function choose(i) {
+  const u = choices[i]; if (!u) return;
+  if (u.id === "heal") lives++; else ups[u.id]++;
+  paddle.w = 90 + 20 * ups.wide;
+  const keep = balls.length; // 追加ボールは次の発射時から
+  balls.forEach(b => b.r = 7 + 2 * ups.big);
+  while (balls.length < 1 + ups.multi) { const s = balls[0] || { x: paddle.x, y: paddle.y - 20, vx: 2, vy: -5 }; balls.push({ x: s.x, y: s.y, vx: -s.vx || -2, vy: s.vy || -5, r: 7 + 2 * ups.big, pierce: 0, off: 0 }); }
+  hud(); state = "play";
+}
+
+function draw() {
+  g.save(); g.clearRect(0, 0, W, H);
+  if (shake > 0.5) g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  g.drawImage(img, AREA.x, AREA.y, AREA.w, AREA.h);
+  const kx = cover.width / AREA.w, ky = cover.height / AREA.h;
+  for (const b of blocks) if (b.alive) {
+    g.drawImage(cover, (b.x - AREA.x) * kx, (b.y - AREA.y) * ky, BW * kx, BH * ky, b.x, b.y, BW, BH);
+    g.strokeStyle = "rgba(0,0,0,.25)"; g.strokeRect(b.x + .5, b.y + .5, BW - 1, BH - 1);
+  }
+  g.fillStyle = "#e8e6e1"; g.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+  for (const b of balls) { g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fillStyle = b.pierce > 0 ? "#7fd4ff" : "#e0a458"; g.fill(); }
+  if (combo >= 2) { g.fillStyle = "#e0a458"; g.font = "bold 22px sans-serif"; g.textAlign = "left"; g.fillText(combo + " COMBO", 12, 34); }
+  if (state === "play" || state === "pick") {
+    g.fillStyle = "#e0a458"; g.fillRect(0, 0, W * Math.min(tsec / PICK_EVERY, 1), 4);
+    g.font = "13px sans-serif"; g.textAlign = "right"; g.fillStyle = "#8a8f9a";
+    g.fillText("強化まで " + Math.max(Math.ceil(PICK_EVERY - tsec), 0) + "秒", W - 10, 24);
+  }
+  g.restore();
+  if (state === "pick") drawPick(); else if (state !== "play") overlay();
+}
+function overlay() {
+  g.fillStyle = "rgba(14,16,20,.72)"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e8e6e1"; g.textAlign = "center"; g.font = "bold 30px sans-serif";
+  g.fillText({ title: "ローグライクブロック崩し", over: "ゲームオーバー", end: "クリア!" }[state], W / 2, H / 2 - 10);
+  g.font = "16px sans-serif";
+  if (state !== "title") g.fillText("スコア " + score, W / 2, H / 2 + 22);
+  g.fillText(state === "title" ? "クリックでスタート" : "クリックでもう一度", W / 2, H / 2 + 52);
+}
+const CARD = i => ({ x: 10 + i * 160, y: 250, w: 140, h: 200 });
+function drawPick() {
+  g.fillStyle = "rgba(14,16,20,.8)"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e8e6e1"; g.textAlign = "center"; g.font = "bold 22px sans-serif"; g.fillText("強化を選ぶ", W / 2, 215);
+  choices.forEach((u, i) => {
+    const r = CARD(i);
+    g.fillStyle = "#23262e"; g.fillRect(r.x, r.y, r.w, r.h); g.strokeStyle = "#e0a458"; g.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+    g.fillStyle = "#e0a458"; g.font = "bold 17px sans-serif"; g.fillText(u.n, r.x + r.w / 2, r.y + 40);
+    g.fillStyle = "#e8e6e1"; g.font = "13px sans-serif";
+    let line = "", y = r.y + 80;
+    for (const ch of u.d) { line += ch; if (line.length >= 9) { g.fillText(line, r.x + r.w / 2, y); line = ""; y += 20; } }
+    if (line) g.fillText(line, r.x + r.w / 2, y);
+    if (u.id !== "heal") { g.fillStyle = "#8a8f9a"; g.fillText("Lv " + ups[u.id] + " → " + (ups[u.id] + 1), r.x + r.w / 2, r.y + r.h - 20); }
+  });
+}
+
+function act() {
+  if (state === "play") return launch();
+  if (state === "title" || state === "over" || state === "end") return newRun();
+}
+function pt(e) { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) }; }
+c.addEventListener("pointermove", e => { if (state === "play") paddle.x = pt(e).x - paddle.w / 2; });
+c.addEventListener("pointerdown", e => {
+  const p = pt(e);
+  if (state === "pick") { choices.forEach((_, i) => { const r = CARD(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) choose(i); }); return; }
+  if (state === "play") paddle.x = p.x - paddle.w / 2;
+  act();
+});
+addEventListener("keydown", e => {
+  keys[e.key] = true;
+  if (state === "pick" && "123".includes(e.key)) return choose(+e.key - 1);
+  if (e.key === " " || e.key === "Enter") act();
+});
+addEventListener("keyup", e => keys[e.key] = false);
+
+score = 0; lives = 3; ups = { wide: 0, multi: 0, pierce: 0, boom: 0, big: 0 }; blocks = []; balls = [];
+img = placeholder("base"); cover = placeholder("cover"); hud();
+let lastT = 0;
+(function loop(t) {
+  const dt = Math.min(((t || 0) - lastT) / 1000, 0.1); lastT = t || 0;
+  if (state === "play" && !held) tsec += dt;
+  update(); draw(); requestAnimationFrame(loop);
+})(0);
+</script>
+</body>
+</html>
