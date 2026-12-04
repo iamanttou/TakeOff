@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>脱衣チンチロ ローグ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14303a;--panel:#1d4350;--ink:#f3ecdc;--sub:#a9c2c6;--red:#d23a2f;--gold:#e3b04b;--tile:#f8f3e7;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14303a}}
+:root[data-theme="dark"]{--bg:#14303a}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;min-height:100vh}
+main{max-width:960px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:20px}
+h1{grid-column:1/-1;margin:0;font-size:clamp(20px,5vw,30px);font-weight:900}
+.art{background:var(--panel);border-radius:18px;padding:10px}
+#art{aspect-ratio:3/4;border-radius:12px;background:rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;font-size:14px;overflow:hidden}
+#art img{width:100%;height:100%;object-fit:contain}
+.st{font-size:14px;color:var(--sub);margin:8px 2px 0;line-height:1.7}
+.pips{letter-spacing:.15em;color:var(--gold);font-size:18px}
+.table{background:var(--panel);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;position:relative}
+.bowl{background:radial-gradient(circle at 50% 35%,#e24a3d,var(--red) 60%,#8f2119);border:6px solid var(--gold);border-radius:50% / 40%;padding:14px 10px;display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:8px;justify-content:center}
+.row b{width:60px;font-size:12px;text-align:right}
+.die{width:54px;height:54px;border-radius:10px;background:var(--tile);color:#1d1d1d;font-size:44px;line-height:54px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.die.roll{animation:sh .12s infinite}
+@keyframes sh{0%{transform:rotate(-8deg)}50%{transform:rotate(8deg) translateY(-6px)}100%{transform:rotate(-8deg)}}
+.res{min-width:120px;font-size:13px;font-weight:700}
+.say{min-height:60px;background:rgba(0,0,0,.25);border-radius:12px;padding:10px 14px;line-height:1.6}
+button{font:inherit;font-weight:900;font-size:18px;border:0;border-radius:999px;padding:14px;background:var(--gold);color:#2a1d00;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.rule{font-size:12px;color:var(--sub);line-height:1.7;margin:0}
+#fx{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:clamp(28px,7vw,44px);font-weight:900;color:var(--gold);text-shadow:0 3px 0 #000;pointer-events:none;opacity:0}
+#fx.go{animation:pop 1s ease-out}
+@keyframes pop{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.2)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translateY(-30px)}}
+.shk{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.ovl{position:fixed;inset:0;background:rgba(10,20,25,.88);display:none;align-items:center;justify-content:center;z-index:5;padding:16px;overflow:auto}
+.ovl.on{display:flex}
+.box{background:var(--panel);border-radius:20px;padding:24px;text-align:center;max-width:620px;width:100%}
+.box h2{margin:0 0 6px;font-size:24px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.card{background:var(--tile);color:#222;font-size:14px;font-weight:700;border-radius:14px;padding:14px 10px;text-align:left;line-height:1.5}
+.card b{display:block;font-size:16px;margin-bottom:4px;color:#8f2119}
+@media (max-width:660px){main{grid-template-columns:1fr}#art{aspect-ratio:4/3}.cards{grid-template-columns:1fr}.row b{width:44px}.res{min-width:0;font-size:11px}.die{width:46px;height:46px;font-size:38px;line-height:46px}}
+@media (prefers-reduced-motion:reduce){.die.roll,#fx.go,.shk{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>脱衣チンチロ・ローグ</h1>
+<section class="art">
+<div id="art"></div>
+<p class="st" id="fl"></p>
+<p class="st">服 <span class="pips" id="cl"></span><br>持ち点 <span class="pips" id="co"></span><br>連勝 <span id="sk">0</span> ／ 遺物: <span id="rl">なし</span></p>
+</section>
+<section class="table">
+<div class="bowl">
+<div class="row"><b id="on">相手</b><span class="die" id="c0">⚀</span><span class="die" id="c1">⚀</span><span class="die" id="c2">⚀</span><span class="res" id="cr"></span></div>
+<div class="row"><b>あなた</b><span class="die" id="p0">⚀</span><span class="die" id="p1">⚀</span><span class="die" id="p2">⚀</span><span class="res" id="pr"></span></div>
+</div>
+<div id="fx"></div>
+<div class="say" id="say" aria-live="polite"></div>
+<button id="btn">ラン開始</button>
+<p class="rule">各自サイコロ3個を最大3回まで。強さ: ピンゾロ(3枚)&gt; ゾロ目(2枚)&gt; シゴロ4-5-6(2枚)&gt; 目1〜6 &gt; 役なし &gt; ヒフミ1-2-3(負け・ペナ2倍)。相手を全部脱がせたら遺物を1つ選んで次の階へ。持ち点0でラン終了。</p>
+</section>
+</main>
+<div class="ovl" id="ovl"><div class="box"><h2 id="ot"></h2><p id="om"></p><div class="cards" id="cards"></div><button id="again" style="margin-top:14px">もう一度</button></div></div>
+
+<script>
+/* ===== 設定: ここに自分の絵とキャラ情報を入れる =====
+ art: 5枚。[0]=着衣 [1]=1枚脱ぎ [2]=2枚 [3]=3枚 [4]=全部脱いだ状態。画像URLまたはdata URI。空文字は仮表示。
+ layers: 脱ぐ順の服の名前(4枚)。luck: サイコロ強化確率(0〜1)。tries: 1ターンに振れる回数。 */
+const OPP=[
+ {name:'相手1',art:['','','','',''],layers:['上着','スカート','インナー','靴下'],luck:0,tries:3},
+ {name:'相手2',art:['','','','',''],layers:['上着','スカート','インナー','靴下'],luck:.15,tries:3},
+ {name:'相手3',art:['','','','',''],layers:['上着','スカート','インナー','靴下'],luck:.3,tries:3},
+ {name:'ボス',art:['','','','',''],layers:['上着','スカート','インナー','靴下'],luck:.4,tries:4}
+];
+const RELICS={
+ amulet:['振り直しの護符','1ターンに振れる回数+1'],
+ luck:['幸運の賽','各サイコロ25%で振り直して高い目を採用'],
+ purse:['鉄の財布','持ち点の上限+2、すぐ2回復'],
+ strip:['脱がせ上手','「目」で勝っても服が2枚脱げる'],
+ shield:['保険','各階で最初の負けは持ち点が減らない'],
+ hifumi:['ヒフミ返し','自分のヒフミは役なし扱いになる(負けない)'],
+ drink:['勝利の美酒','勝つたび持ち点+1'],
+ combo:['連勝の波','2連勝以降、勝つたび服が+1枚脱げる'],
+ zoro:['ゾロ目崇拝','ゾロ目・シゴロの勝ちで服+1枚']
+};
+/* ===== ゲーム本体 ===== */
+const F=['⚀','⚁','⚂','⚃','⚄','⚅'],$=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let S,running=false;
+const say=t=>{$('say').textContent=t};
+const has=k=>S.rel.has(k);
+function fx(t){const e=$('fx');e.textContent=t;e.classList.remove('go');void e.offsetWidth;e.classList.add('go')}
+function draw(){
+ const o=OPP[S.fl],st=4-S.cl,src=o.art[st];
+ $('art').innerHTML=src?'<img alt="'+o.name+'" src="'+src+'">':'ここに絵を入れる<br>('+o.name+' / 段階'+st+')';
+ $('fl').textContent='第'+(S.fl+1)+'階 / '+OPP.length+'階 — '+o.name;$('on').textContent=o.name;
+ $('cl').textContent='●'.repeat(S.cl)+'○'.repeat(st);
+ $('co').textContent='●'.repeat(S.co)+'○'.repeat(Math.max(0,S.max-S.co));
+ $('sk').textContent=S.sk;
+ $('rl').textContent=S.rel.size?[...S.rel].map(k=>RELICS[k][0]).join('、'):'なし'}
+function judge(d){const[a,b,c]=[...d].sort();
+ if(a==b&&b==c)return a==1?{r:100,m:3,n:'ピンゾロ!'}:{r:90+a,m:2,n:a+'のゾロ目'};
+ if(a==4&&b==5&&c==6)return{r:80,m:2,n:'シゴロ!'};
+ if(a==1&&b==2&&c==3)return{r:-10,m:2,n:'ヒフミ…'};
+ if(a==b)return{r:c,m:1,n:'目は'+c};
+ if(b==c)return{r:a,m:1,n:'目は'+a};
+ return null}
+const rd=l=>{let v=Math.random()*6|0;if(Math.random()<l)v=Math.max(v,Math.random()*6|0);return v+1};
+async function anim(pre,l){
+ const els=[0,1,2].map(i=>$(pre+i));els.forEach(e=>e.classList.add('roll'));
+ for(let k=0;k<9;k++){els.forEach(e=>e.textContent=F[Math.random()*6|0]);await sleep(70)}
+ const d=els.map(e=>{const v=rd(l);e.textContent=F[v-1];return v});
+ els.forEach(e=>e.classList.remove('roll'));return d}
+const wait=(label)=>new Promise(r=>{const b=$('btn');b.textContent=label;b.disabled=false;b.onclick=()=>{b.disabled=true;r()}});
+async function turn(pre,pl){
+ const out=$(pre+'r'),o=OPP[S.fl],tries=pl?3+(has('amulet')?1:0):o.tries,l=pl?(has('luck')?.25:0):o.luck;
+ for(let t=1;t<=tries;t++){
+  if(pl)await wait('サイコロを振る('+t+'/'+tries+')');else await sleep(500);
+  let j=judge(await anim(pre,l));
+  if(j&&pl&&j.r===-10&&has('hifumi')){out.textContent='ヒフミ→無効';await sleep(600);j=null}
+  else if(j){out.textContent=j.n;return j}
+  if(!j&&t<tries){out.textContent='役なし('+t+'回目)';await sleep(600)}}
+ out.textContent='役なし確定';return{r:0,m:1,n:'役なし'}}
+async function round(){
+ ['cr','pr'].forEach(i=>$(i).textContent='');say('あなたの番。');
+ const p=await turn('p',true);say(OPP[S.fl].name+'の番…');
+ const c=await turn('c',false);await sleep(450);
+ const base=Math.max(p.r>c.r?p.m:c.m,(p.r===-10||c.r===-10)?2:1);
+ if(p.r>c.r){
+  let n=base;
+  if(has('strip')&&p.m===1)n=2;
+  if(has('zoro')&&p.m>=2)n++;
+  S.sk++;if(has('combo')&&S.sk>=2)n++;
+  n=Math.min(n,S.cl);const o=OPP[S.fl],names=[];
+  for(let i=0;i<n;i++){names.push(o.layers[4-S.cl]);S.cl--}
+  if(has('drink'))S.co=Math.min(S.max,S.co+1);
+  fx(S.sk>=2?S.sk+'連勝! 脱衣×'+n:'脱衣×'+n);say('勝ち! '+names.join('、')+'を脱がせた。')
+ }else if(p.r<c.r){
+  S.sk=0;let ls=base;if(has('shield')&&!S.sh){S.sh=1;ls=0;say('負け。でも保険で持ち点は減らない。')}else say('負け…持ち点-'+ls);
+  S.co=Math.max(0,S.co-ls);fx(ls?'-'+ls:'保険発動');$('art').classList.add('shk');setTimeout(()=>$('art').classList.remove('shk'),400)
+ }else say('引き分け。');
+ draw()}
+function pick(){return new Promise(r=>{
+ const pool=Object.keys(RELICS).filter(k=>!has(k)).sort(()=>Math.random()-.5).slice(0,3);
+ if(!pool.length)return r();
+ $('ot').textContent='遺物を1つ選べ';$('om').textContent='第'+(S.fl+1)+'階クリア!';$('again').style.display='none';
+ $('cards').innerHTML='';
+ pool.forEach(k=>{const d=document.createElement('button');d.className='card';d.innerHTML='<b>'+RELICS[k][0]+'</b>'+RELICS[k][1];
+  d.onclick=()=>{S.rel.add(k);if(k==='purse'){S.max+=2;S.co=Math.min(S.max,S.co+2)}$('ovl').classList.remove('on');r()};$('cards').appendChild(d)});
+ $('ovl').classList.add('on')})}
+function end(t,m){$('ot').textContent=t;$('om').textContent=m;$('cards').innerHTML='';$('again').style.display='';$('ovl').classList.add('on')}
+async function main(){
+ if(running)return;running=true;
+ S={fl:0,co:5,max:5,cl:4,sk:0,sh:0,rel:new Set()};draw();['cr','pr'].forEach(i=>$(i).textContent='');
+ say('ランを始めよう。全'+OPP.length+'階。');await wait('ラン開始');
+ while(true){
+  while(S.co>0&&S.cl>0){await round();if(S.co>0&&S.cl>0)await wait('次の勝負へ')}
+  if(S.co<=0){end('ラン終了','到達: 第'+(S.fl+1)+'階 / 遺物 '+S.rel.size+'個');break}
+  if(S.fl===OPP.length-1){end('完全クリア!','全'+OPP.length+'階を制覇。遺物 '+S.rel.size+'個');break}
+  await pick();S.fl++;S.cl=4;S.sk=0;S.sh=0;S.co=Math.min(S.max,S.co+1);draw();say('第'+(S.fl+1)+'階: '+OPP[S.fl].name);await wait('勝負開始')}
+ running=false}
+$('again').onclick=()=>{$('ovl').classList.remove('on');main()};
+main();
+</script>
+</body>
+</html>
